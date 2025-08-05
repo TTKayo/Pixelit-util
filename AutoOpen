@@ -1,0 +1,46 @@
+(async () => {
+  const packName = prompt("Enter the exact name of the pack to auto-open:");
+  if (!packName) return alert("No pack name provided.");
+
+  try {
+    const packs = await (await fetch('/packs')).json();
+    const pack = packs.find(p => p.name.toLowerCase() === packName.toLowerCase());
+    if (!pack) return alert("Pack not found.");
+
+    let canTry = true;
+    let interval;
+
+    const loop = async () => {
+      if (!canTry) return;
+      try {
+        const user = await (await fetch('/user')).json();
+        const currentTokens = Number(user.tokens || 0);
+        if (currentTokens < pack.cost) {
+          clearInterval(interval);
+          alert("Ran out of tokens.");
+          return;
+        }
+
+        const res = await fetch(`/openPack?pack=${encodeURIComponent(pack.name)}`);
+        if (!res.ok) throw new Error("Server rejected pack opening.");
+        const result = await res.json();
+        const blook = result.blook || result;
+        console.log(`Opened: ${blook.name} [${blook.rarity}]`);
+        if (typeof showPackContents === 'function') showPackContents(blook);
+      } catch (err) {
+        console.error("Error opening pack:", err);
+        canTry = false;
+        clearInterval(interval);
+        setTimeout(() => {
+          canTry = true;
+          interval = setInterval(loop, 1000);
+        }, 2000);
+      }
+    };
+
+    interval = setInterval(loop, 1000);
+  } catch (err) {
+    alert("Failed to fetch packs or user info.");
+    console.error(err);
+  }
+})();
